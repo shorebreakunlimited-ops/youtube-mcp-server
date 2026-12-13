@@ -172,3 +172,73 @@ class TestCachedTokenScopeValidation:
 
         assert result.valid
         assert yt_auth._has_required_scopes(result)
+
+
+class TestOAuthFlow:
+    """Regression tests for the interactive flow."""
+
+    def _secret(self, tmp_path):
+        p = tmp_path / "client_secret.json"
+        p.write_text("{}")
+        return p
+
+    def _creds(self, scopes, refresh="r"):
+        c = MagicMock()
+        c.scopes = scopes
+        c.refresh_token = refresh
+        c.to_json.return_value = json.dumps({"token": "t"})
+        return c
+
+    def test_flow_never_prints_to_stdout_and_requests_offline_consent(self, tmp_path, capsys):
+        yt_auth = YouTubeAuth(config_dir=tmp_path, client_secret_path=self._secret(tmp_path))
+        flow = MagicMock()
+        flow.authorization_url.return_value = ("https://example/auth", "state")
+        flow.run_local_server.return_value = self._creds(list(SCOPES))
+        with patch("youtube_mcp.auth.InstalledAppFlow") as cls:
+            cls.from_client_secrets_file.return_value = flow
+            yt_auth.authenticate()
+        kwargs = flow.run_local_server.call_args.kwargs
+        # stdout is the MCP stdio channel: the library prompt must be disabled.
+        assert kwargs["authorization_prompt_message"] == ""
+        assert kwargs["timeout_seconds"] > 0
+        assert kwargs["access_type"] == "offline"
+        assert kwargs["prompt"] == "consent"
+        assert capsys.readouterr().out == ""
+
+    def test_partial_scope_grant_is_rejected_and_not_saved(self, tmp_path):
+        yt_auth = YouTubeAuth(config_dir=tmp_path, client_secret_path=self._secret(tmp_path))
+        flow = MagicMock()
+        flow.run_local_server.return_value = self._creds(SCOPES[:2])
+        with patch("youtube_mcp.auth.InstalledAppFlow") as cls:
+            cls.from_client_secrets_file.return_value = flow
+            with pytest.raises(AuthError, match="Missing scopes"):
+                yt_auth.authenticate()
+        assert not (tmp_path / "token.json").exists()
+
+    def test_flow_error_wrapped(self, tmp_path):
+        yt_auth = YouTubeAuth(config_dir=tmp_path, client_secret_path=self._secret(tmp_path))
+        flow = MagicMock()
+        flow.run_local_server.side_effect = TimeoutError("timed out")
+        with patch("youtube_mcp.auth.InstalledAppFlow") as cls:
+            cls.from_client_secrets_file.return_value = flow
+            with pytest.raises(AuthError, match="OAuth flow failed"):
+                yt_auth.authenticate()
+
+    def test_token_file_is_private(self, tmp_path):
+        yt_auth = YouTubeAuth(config_dir=tmp_path)
+        yt_auth._save_token(self._creds(list(SCOPES)))
+        assert ((tmp_path / "token.json").stat().st_mode & 0o777) == 0o600
+
+
+def test_status_reports_missing_scopes(tmp_path):
+    _write_token(tmp_path, ["https://www.googleapis.com/auth/youtube.readonly"])
+    status = YouTubeAuth(config_dir=tmp_path).status()
+    assert status["authenticated"] is False
+    assert "https://www.googleapis.com/auth/youtube.force-ssl" in status["missing_scopes"]
+
+
+def test_status_expired_with_refresh_token_is_authenticated(tmp_path):
+    _write_token(tmp_path, list(SCOPES), expiry="2000-01-01T00:00:00Z")
+    status = YouTubeAuth(config_dir=tmp_path).status()
+    assert status["authenticated"] is True
+    assert status["refreshable"] is True
