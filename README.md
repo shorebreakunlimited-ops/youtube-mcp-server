@@ -242,6 +242,10 @@ The authorization URL is also written to **stderr** (never stdout, which carries
 | `youtube_reporting_list_reports` | List generated reports for a job |
 | `youtube_reporting_download` | Download a report CSV |
 
+## Privacy
+
+This server runs locally and sends no data to the developer. See [PRIVACY.md](PRIVACY.md).
+
 ## Quota Management
 
 The YouTube Data API v3 has a default daily quota of **10,000 units**. This server tracks quota usage client-side and **hard-fails** when the quota is exhausted.
