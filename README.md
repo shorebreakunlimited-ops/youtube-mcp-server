@@ -134,7 +134,11 @@ Add to your MCP settings:
 
 ## First Run
 
-On first use, the server will open a browser window for Google OAuth consent. Sign in with the account that owns your YouTube channel and grant the requested permissions. The token is saved to `~/.youtube-mcp/token.json` and auto-refreshes.
+On first use, the server will open a browser window for Google OAuth consent. Sign in with the account that owns your YouTube channel and grant **every** requested permission (partial grants are rejected). The token is saved to `~/.youtube-mcp/token.json` (mode `0600`) and auto-refreshes.
+
+The authorization URL is also written to **stderr** (never stdout, which carries the MCP protocol), so on a headless machine set `YOUTUBE_MCP_NO_BROWSER=1`, copy the URL from the server log, and open it on a machine that can reach `localhost` on the same host (e.g. via SSH port forwarding). The flow times out after 5 minutes.
+
+> **Refresh token expires after 7 days?** While your OAuth consent screen is in **Testing** status, Google expires refresh tokens after 7 days and you must re-run `youtube_auth`. Set the app to **In production** (**OAuth consent screen > Publish app**) to avoid this; personal-use apps do not need verification beyond the "unverified app" warning.
 
 ## Tools Reference
 
@@ -238,6 +242,10 @@ On first use, the server will open a browser window for Google OAuth consent. Si
 | `youtube_reporting_list_reports` | List generated reports for a job |
 | `youtube_reporting_download` | Download a report CSV |
 
+## Privacy
+
+This server runs locally and sends no data to the developer. See [PRIVACY.md](PRIVACY.md).
+
 ## Quota Management
 
 The YouTube Data API v3 has a default daily quota of **10,000 units**. This server tracks quota usage client-side and **hard-fails** when the quota is exhausted.
@@ -257,6 +265,8 @@ Use `youtube_auth_status` to check current quota usage.
 | `YOUTUBE_MCP_CLIENT_SECRET` | Path to `client_secret.json` |
 | `YOUTUBE_MCP_CONFIG_DIR` | Config directory (default: `~/.youtube-mcp`) |
 | `YOUTUBE_API_KEY` | API key for public-only operations |
+| `YOUTUBE_MCP_NO_BROWSER` | Set to `1` to skip auto-opening a browser (URL is logged to stderr) |
+| `YOUTUBE_MCP_OAUTH_TIMEOUT` | Seconds to wait for consent before failing (default: 300) |
 
 ## Development
 
